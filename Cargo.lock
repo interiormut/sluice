@@ -2834,6 +2834,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "sluice-proto"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "sluicectl"
+version = "0.1.0"
+dependencies = [
+ "sluice-proto",
+]
+
+[[package]]
+name = "sluiced"
+version = "0.1.0"
+dependencies = [
+ "sluice-proto",
+]
+
+[[package]]
 name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

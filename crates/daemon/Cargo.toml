@@ -1,0 +1,11 @@
+[package]
+name = "sluiced"
+description = "Sluice download daemon: fetches URLs through the WireGuard tunnel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sluice-proto.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "sluicectl"
+description = "Sluice root tool: namespace service, WireGuard config, install and update"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sluice-proto.workspace = true
