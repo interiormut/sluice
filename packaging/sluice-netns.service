@@ -1,0 +1,25 @@
+# Installed by `sluicectl install`. Do not edit; reinstalling overwrites it.
+[Unit]
+Description=Sluice network namespace (lo + WireGuard)
+Wants=network-online.target
+After=network-online.target
+Before=sluiced.service
+# Keep the daemon running whenever the namespace is up. This also restarts
+# it after a manual `systemctl stop sluiced`; stop this unit instead.
+Upholds=sluiced.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/local/bin/sluicectl netns
+ExecStopPost=/usr/local/bin/sluicectl netns --down
+# Root, but files it creates (status.json, resolv.conf) get group sluice.
+Group=sluice
+UMask=0027
+RuntimeDirectory=sluice-netns
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

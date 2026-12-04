@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Installed by `sluicectl install`. Do not edit; reinstalling overwrites it. -->
+<policyconfig>
+  <vendor>Sluice</vendor>
+  <action id="local.sluice.sluicectl">
+    <description>Change Sluice's VPN configuration or update Sluice</description>
+    <message>Authentication is required to change Sluice's VPN configuration or update Sluice</message>
+    <icon_name>network-vpn</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/sluicectl</annotate>
+  </action>
+</policyconfig>

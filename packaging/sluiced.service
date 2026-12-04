@@ -1,0 +1,58 @@
+# Installed by `sluicectl install`. Do not edit; reinstalling overwrites it.
+[Unit]
+Description=Sluice download daemon
+# BindsTo, not only Requires: the daemon must never outlive the namespace it
+# runs in, or it would keep an old namespace alive after a restart.
+BindsTo=sluice-netns.service
+After=sluice-netns.service
+
+[Service]
+Type=simple
+User=sluice
+Group=sluice
+ExecStart=/usr/local/bin/sluiced
+Restart=on-failure
+RestartSec=5
+
+NetworkNamespacePath=/run/netns/sluice
+RuntimeDirectory=sluiced
+RuntimeDirectoryMode=0750
+UMask=0027
+
+# Name resolution, second layer: sluiced resolves names itself through the
+# tunnel and never calls getaddrinfo. If anything did, it would only see the
+# in-tunnel DNS server, and couldn't reach systemd-resolved, nscd or D-Bus.
+BindReadOnlyPaths=/run/sluice-netns/resolv.conf:/etc/resolv.conf
+BindReadOnlyPaths=/run/sluice-netns/nsswitch.conf:/etc/nsswitch.conf
+InaccessiblePaths=-/run/systemd/resolve -/run/dbus -/var/run/dbus -/run/nscd -/var/run/nscd
+
+# Sandbox.
+ProtectSystem=strict
+ReadWritePaths=/srv/sluice
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+
+[Install]
+WantedBy=multi-user.target
