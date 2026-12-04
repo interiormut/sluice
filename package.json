@@ -25,6 +25,7 @@
     "@charlotte-ui/theme": "https://pkg.pr.new/@charlotte-ui/theme@18cbdcf",
     "@charlotte-ui/utils": "https://pkg.pr.new/@charlotte-ui/utils@18cbdcf",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2",
     "framer-motion": "^12.23.12",
     "lucide-react": "^1.87.0",
     "radix-ui": "^1.8.1",
