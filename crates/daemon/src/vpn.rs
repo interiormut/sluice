@@ -189,6 +189,8 @@ pub struct Monitor {
     pub tx: watch::Sender<Vpn>,
     pub events: broadcast::Sender<Event>,
     pub check_now: Arc<Notify>,
+    /// Fired once the first check has published a real state.
+    pub ready: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 pub fn initial() -> Vpn {
@@ -203,7 +205,7 @@ pub fn initial() -> Vpn {
 }
 
 impl Monitor {
-    pub async fn run(self) {
+    pub async fn run(mut self) {
         let mut last_check: Option<(Instant, CheckResult)> = None;
         let mut last_exit_check: Option<Instant> = None;
         let mut force = true;
@@ -230,6 +232,9 @@ impl Monitor {
                 v.server = status.as_ref().and_then(|s| s.server.clone());
                 v.last_handshake_at = status.as_ref().and_then(|s| s.last_handshake_at);
             });
+            if let Some(ready) = self.ready.take() {
+                let _ = ready.send(());
+            }
             if state == VpnState::Up && (!was_up || last_exit_check.is_none_or(|t| t.elapsed() >= EXIT_IP_EVERY)) {
                 last_exit_check = Some(Instant::now());
                 self.check_exit_ip().await;

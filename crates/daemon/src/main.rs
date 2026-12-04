@@ -57,6 +57,7 @@ async fn run() -> Result<(), String> {
     let records = store::load(&cfg.state_dir())?;
     let engine = engine::Engine::new(cfg.clone(), net.clone(), records, events.clone(), vpn_rx.clone(), vpn_check.clone());
 
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
     let monitor = vpn::Monitor {
         status_path: cfg.netns_status.clone(),
         exit_ip_url: cfg.exit_ip_url.clone(),
@@ -64,8 +65,12 @@ async fn run() -> Result<(), String> {
         tx: vpn_tx,
         events: events.clone(),
         check_now: vpn_check,
+        ready: Some(ready_tx),
     };
     tokio::spawn(monitor.run());
+    // Listen only once the VPN state is real, so clients never see the
+    // placeholder from before the first self-check.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(10), ready_rx).await;
     tokio::spawn(engine.clone().run_scheduler());
     tokio::spawn(engine.clone().run_saver());
 
