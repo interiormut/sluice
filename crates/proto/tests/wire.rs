@@ -218,6 +218,7 @@ fn netns_status() {
         configured: true,
         server: Some("1.2.3.4:51820".into()),
         last_handshake_at: None,
+        dns: vec!["10.2.0.1".parse().unwrap()],
     };
     assert_eq!(
         to(&s),
@@ -225,7 +226,8 @@ fn netns_status() {
             "writtenAt": "2026-12-05T01:02:03Z",
             "configured": true,
             "server": "1.2.3.4:51820",
-            "lastHandshakeAt": null
+            "lastHandshakeAt": null,
+            "dns": ["10.2.0.1"]
         })
     );
 }

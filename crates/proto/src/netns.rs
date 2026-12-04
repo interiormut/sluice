@@ -4,6 +4,8 @@
 //! (writer, as root) and `sluiced` (reader, via the `sluice` group), which
 //! always ship together.
 
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 
 use crate::Timestamp;
@@ -20,6 +22,10 @@ pub struct NetnsStatus {
     /// `Endpoint` of the peer, e.g. `"1.2.3.4:51820"`.
     pub server: Option<String>,
     pub last_handshake_at: Option<Timestamp>,
+    /// The in-tunnel DNS servers from the config's `DNS` line. The daemon
+    /// can't read `/etc/sluice` (root, `0700`), so it gets them here. Empty
+    /// when unconfigured.
+    pub dns: Vec<IpAddr>,
 }
 
 /// How often `sluicectl netns` rewrites the file.

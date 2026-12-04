@@ -7,6 +7,7 @@
 
 pub mod api;
 pub mod app;
+pub mod ctl;
 pub mod download;
 pub mod error;
 pub mod event;
