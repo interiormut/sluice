@@ -1,0 +1,46 @@
+{
+  "name": "sluice",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@charlotte-ui/button": "https://pkg.pr.new/@charlotte-ui/button@18cbdcf",
+    "@charlotte-ui/card": "https://pkg.pr.new/@charlotte-ui/card@18cbdcf",
+    "@charlotte-ui/dialog": "https://pkg.pr.new/@charlotte-ui/dialog@18cbdcf",
+    "@charlotte-ui/dropdown-menu": "https://pkg.pr.new/@charlotte-ui/dropdown-menu@18cbdcf",
+    "@charlotte-ui/input": "https://pkg.pr.new/@charlotte-ui/input@18cbdcf",
+    "@charlotte-ui/label": "https://pkg.pr.new/@charlotte-ui/label@18cbdcf",
+    "@charlotte-ui/labs": "https://pkg.pr.new/@charlotte-ui/labs@18cbdcf",
+    "@charlotte-ui/select": "https://pkg.pr.new/@charlotte-ui/select@18cbdcf",
+    "@charlotte-ui/switch": "https://pkg.pr.new/@charlotte-ui/switch@18cbdcf",
+    "@charlotte-ui/table": "https://pkg.pr.new/@charlotte-ui/table@18cbdcf",
+    "@charlotte-ui/textarea": "https://pkg.pr.new/@charlotte-ui/textarea@18cbdcf",
+    "@charlotte-ui/theme": "https://pkg.pr.new/@charlotte-ui/theme@18cbdcf",
+    "@charlotte-ui/utils": "https://pkg.pr.new/@charlotte-ui/utils@18cbdcf",
+    "@tauri-apps/api": "^2.13.0",
+    "framer-motion": "^12.23.12",
+    "lucide-react": "^1.87.0",
+    "radix-ui": "^1.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}
