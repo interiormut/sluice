@@ -32,12 +32,25 @@ struct QueueFile {
 
 const FILE: &str = "queue.json";
 
+/// Loads the queue. A file that doesn't parse is renamed to
+/// `queue.json.bad-<unix time>` and the daemon starts with an empty queue,
+/// rather than refusing to start at all.
 pub fn load(dir: &Path) -> Result<Vec<Record>, String> {
     let path = dir.join(FILE);
     match fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice::<QueueFile>(&bytes)
-            .map(|q| q.downloads)
-            .map_err(|e| format!("{}: {e}", path.display())),
+        Ok(bytes) => match serde_json::from_slice::<QueueFile>(&bytes) {
+            Ok(q) => Ok(q.downloads),
+            Err(e) => {
+                let aside = dir.join(format!("{FILE}.bad-{}", chrono::Utc::now().timestamp()));
+                fs::rename(&path, &aside).map_err(|re| format!("{}: {e}; moving it aside failed: {re}", path.display()))?;
+                eprintln!(
+                    "{} was unreadable ({e}); moved it to {} and started with an empty queue",
+                    path.display(),
+                    aside.display()
+                );
+                Ok(Vec::new())
+            }
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
@@ -86,5 +99,18 @@ mod tests {
         };
         save(dir.path(), std::slice::from_ref(&rec)).unwrap();
         assert_eq!(load(dir.path()).unwrap(), vec![rec]);
+    }
+
+    #[test]
+    fn corrupt_queue_is_moved_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(FILE), br#"{"version":1,"downl"#).unwrap();
+        assert!(load(dir.path()).unwrap().is_empty());
+        assert!(!dir.path().join(FILE).exists());
+        let moved = fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("queue.json.bad-"))
+            .count();
+        assert_eq!(moved, 1);
     }
 }

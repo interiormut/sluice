@@ -33,7 +33,10 @@ export function UpdateButton({ backend }: { backend: Backend }) {
       await backend.updateInstall()
     } catch (e) {
       if (!(isCommandError(e) && e.code === 'auth_canceled')) setError(errorMessage(e))
-      else setError('The password prompt was dismissed. The app is updated; the daemon will update next time.')
+      else
+        setError(
+          'The password prompt was dismissed, so the daemon side wasn’t updated. Click “Update now” again, or run sudo sluicectl update.',
+        )
     } finally {
       setBusy(false)
     }

@@ -73,15 +73,18 @@ since they would run as root.
 
 ### Check that it's fail-closed
 
-Do this once after installing, with the VPN up:
+Do this once after installing, with the VPN up. The URL is an IP address on
+purpose: `ip netns exec` uses the host's name resolution, which on systemd
+machines can reach systemd-resolved through a Unix socket and so leave the
+namespace. With an IP literal, no name lookup happens.
 
 ```sh
-# Inside the namespace, traffic goes through the tunnel:
-sudo ip netns exec sluice curl -s https://ifconfig.me/ip
+# Inside the namespace, traffic goes through the tunnel (ip= is the VPN's):
+sudo ip netns exec sluice curl -s https://1.1.1.1/cdn-cgi/trace | grep ip=
 
 # Take the tunnel down; nothing may get out any more:
 sudo ip -n sluice link set wg0 down
-sudo ip netns exec sluice curl -s -m 10 https://ifconfig.me/ip || echo "blocked, as it should be"
+sudo ip netns exec sluice curl -s -m 10 https://1.1.1.1/cdn-cgi/trace || echo "blocked, as it should be"
 
 # Bring it back:
 sudo systemctl restart sluice-netns.service

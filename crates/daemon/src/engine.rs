@@ -125,6 +125,9 @@ pub struct Engine {
     /// Pinged when a download goes `waiting`, so the VPN monitor re-checks.
     pub vpn_check: Arc<Notify>,
     run_seq: AtomicU64,
+    /// One save at a time, so an older snapshot never lands last and two
+    /// writers never share the temporary file.
+    save_lock: tokio::sync::Mutex<()>,
 }
 
 fn not_found(id: &DownloadId) -> ApiError {
@@ -169,6 +172,7 @@ impl Engine {
             dirty: Notify::new(),
             vpn_check,
             run_seq: AtomicU64::new(1),
+            save_lock: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -332,6 +336,7 @@ impl Engine {
     }
 
     pub async fn save(&self) {
+        let _guard = self.save_lock.lock().await;
         let records: Vec<Record> = {
             let state = self.state.lock().expect("not poisoned");
             let mut v: Vec<Record> = state.entries.values().map(|e| e.rec.clone()).collect();
