@@ -23,3 +23,17 @@ serde.workspace = true
 log = "0.4"
 tauri = { version = "2.13.0" }
 tauri-plugin-log = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+sluice-proto.workspace = true
+tokio = { version = "1", features = ["rt", "sync", "time", "process", "io-util", "fs", "macros"] }
+reqwest = { version = "0.13", default-features = false, features = ["stream"] }
+futures-util = "0.3"
+# The updater plugin builds reqwest with `rustls-no-provider`, so the app must
+# install a crypto provider itself (aws-lc-rs, as the daemon uses).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
