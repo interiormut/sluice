@@ -322,4 +322,31 @@ mod tests {
                       QtKMXWyYcwdpZAlPF7tE2ENJkRd1ujvKjlj1m9RtHTBnZPa5WKU5uWRs5GoP5M/VqE81QFuMKI5k/SfNQUaOAA==";
         assert!(verify_sums(pk, b"test", legacy).is_err());
     }
+
+    /// Run by the release workflow on the files it's about to publish
+    /// (`SLUICE_RELEASE_DIR`), so a release is checked with the same code
+    /// and built-in key that `update` uses.
+    #[test]
+    #[ignore = "needs SLUICE_RELEASE_DIR and a build with the update key"]
+    fn release_files_pass_the_update_checks() {
+        let dir = std::path::PathBuf::from(std::env::var("SLUICE_RELEASE_DIR").expect("SLUICE_RELEASE_DIR is not set"));
+        let pubkey = UPDATE_PUBKEY.expect("built without SLUICE_UPDATE_PUBKEY");
+        let sums = std::fs::read(dir.join("SHA256SUMS")).unwrap();
+        let sig = std::fs::read_to_string(dir.join("SHA256SUMS.minisig")).unwrap();
+        verify_sums(pubkey, &sums, &sig).unwrap();
+
+        let sums = String::from_utf8(sums).unwrap();
+        let version = Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+        let name = tarball_name(&version);
+        let tarball = std::fs::read(dir.join(&name)).unwrap();
+        check_hash(&tarball, &expected_hash(&sums, &name).unwrap()).unwrap();
+        let files: Vec<_> = extract(&tarball).unwrap().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(files.len(), 2);
+
+        for line in sums.lines() {
+            let file = line.split_whitespace().nth(1).unwrap().trim_start_matches('*');
+            let data = std::fs::read(dir.join(file)).unwrap();
+            check_hash(&data, &expected_hash(&sums, file).unwrap()).unwrap();
+        }
+    }
 }

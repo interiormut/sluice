@@ -118,6 +118,9 @@ Every non-2xx response has this body:
 Codes: `invalid_url`, `blocked_target`, `not_found`, `conflict`,
 `unauthorized`, `internal`.
 
+A request body that isn't valid JSON of the right shape gets `400
+invalid_url`. An unknown path or method gets `404 not_found`.
+
 The `error` string on a `Download` is a message for people, not one of these
 codes.
 
@@ -303,6 +306,7 @@ path. The TCP token is stored in the OS keyring, not the config file.
 | --- | --- | --- |
 | `connection_get` | | `Connection` (token omitted) |
 | `connection_set` | `Connection` | `ConnectionState`; reconnects |
+| `connection_state` | | `ConnectionState`, for a UI that starts after the first `connection://state` event |
 | `downloads_list` | | `Download[]` |
 | `downloads_add` | `{ urls: string[] }` | `Download[]` |
 | `download_cancel` | `{ id }` | `Download` |
@@ -311,6 +315,8 @@ path. The TCP token is stored in the OS keyring, not the config file.
 | `vpn_status` | | `Vpn` |
 | `vpn_set_config` | `{ path }` | `Vpn`, once the daemon is back |
 | `vpn_clear_config` | | `Vpn` |
+| `update_check` | | `UpdateInfo \| null` |
+| `update_install` | | nothing; the app restarts (see "Updates") |
 
 Failures reject with the daemon's `{ code, message }`, plus
 `daemon_unreachable` when the daemon can't be reached. The `vpn_*_config`
@@ -319,6 +325,15 @@ dismissed) and `invalid_config` (the message lists what was wrong).
 
 `vpn_set_config` and `vpn_clear_config` don't go through the daemon, because
 the daemon can't change anything outside its sandbox. See "VPN management".
+
+```ts
+type UpdateInfo = { version: string; currentVersion: string; notes: string | null }
+```
+
+`update_check` returns `null` when there's no newer release, and also when
+the build has no update configuration (see "Updates"). `update_install`
+rejects with `conflict` when there's nothing to install, and with
+`auth_canceled` if the password prompt for the daemon side is dismissed.
 
 ### Events
 
@@ -345,10 +360,16 @@ provider). Linux only.
 
 Releases are published on GitHub Releases. Each release has:
 
-- `sluice-<version>-linux-x86_64.tar.gz`: `sluiced` and `sluicectl`, the
-  daemon side.
-- The desktop app as an AppImage and a `.deb`, built by Tauri.
-- `SHA256SUMS`, plus a signature over it.
+- `sluice-<version>-linux-x86_64.tar.gz`: the daemon side, a flat tarball
+  holding exactly the regular files `sluiced` and `sluicectl`.
+- The desktop app as an AppImage, built by Tauri, with its updater
+  signature (`.AppImage.sig`). No `.deb`.
+- `SHA256SUMS` covering the tarball and the AppImage, and
+  `SHA256SUMS.minisig`, a minisign signature over it.
+- `latest.json`, the Tauri updater's manifest.
+
+One minisign key signs both `SHA256SUMS` and the AppImage. Its public key is
+built into `sluicectl` and the app; a build without it can't update itself.
 
 Install is manual, in two commands:
 
@@ -369,7 +390,7 @@ and `/etc/sluice`, unless `--purge` is given.
 | `/etc/sysusers.d/sluice.conf` | Creates user and group `sluice` |
 | `/etc/tmpfiles.d/sluice.conf` | `/srv/sluice` (`sluice:sluice`, `2750`), `/etc/sluice` (`root:root`, `0700`) |
 | `/etc/systemd/system/sluice-netns.service` | Runs as root: `sluicectl netns`. Always creates the `sluice` namespace with `lo`, so the daemon can start and report `unconfigured`. Adds `wg0` from `/etc/sluice/wg.conf` when one exists, writes the status file, and tears everything down on stop. |
-| `/etc/systemd/system/sluiced.service` | Runs the daemon as `sluice:sluice` with `NetworkNamespacePath=/run/netns/sluice`, the sandbox from the original setup, `RuntimeDirectory=sluiced` and `UMask=0027`. `Requires=` and `After=` the namespace service. |
+| `/etc/systemd/system/sluiced.service` | Runs the daemon as `sluice:sluice` with `NetworkNamespacePath=/run/netns/sluice`, a systemd sandbox, `RuntimeDirectory=sluiced` and `UMask=0027`. `BindsTo=` and `After=` the namespace service, so it stops whenever the namespace goes away; the namespace service has `Upholds=sluiced.service` to bring it back. Stop the namespace unit, not `sluiced`, to stop Sluice. |
 | `/usr/share/polkit-1/actions/local.sluice.policy` | Action for `/usr/local/bin/sluicectl` with `auth_admin`: a password on every config change. |
 
 The added user has to log out and back in once for the group to apply. Until
@@ -386,9 +407,11 @@ do by hand.
 1. The app checks GitHub Releases at start-up and every 24 hours. These checks
    go out over the normal connection, not the tunnel: they only reveal that
    Sluice is installed, never what it downloads.
-2. When there's a new version, the app shows an Update button. Clicking it:
+2. When there's a new version (`update_check`), the app shows an Update
+   button. Clicking it:
    - updates the app itself with Tauri's updater (signed; AppImage), then
-   - runs `pkexec /usr/local/bin/sluicectl update --to <version>`.
+   - runs `pkexec /usr/local/bin/sluicectl update --to <version>`, then
+   - restarts the app (`update_install`).
 3. `sluicectl update` downloads that release's tarball, checks its signature
    against the public key built into the *currently installed* `sluicectl`,
    and refuses on any mismatch. It then does exactly what `install` does:
@@ -421,6 +444,10 @@ user. `sluicectl` then:
 3. Writes `/etc/sluice/wg.conf` atomically, `root:root`, mode `0600`.
 4. Restarts `sluice-netns.service` and `sluiced.service`.
 
+Exit codes: 3 means the config was rejected (standard error lists each
+problem), 4 means not run as root. 126 and 127 come from pkexec (prompt
+dismissed, no polkit agent).
+
 `vpn_clear_config` runs `sluicectl clear-config`, which deletes the file
 and restarts both services. Downloads then stay `queued` or `waiting` until a
 new config is set.
@@ -437,4 +464,5 @@ new config is set.
 
 ## Not part of the contract
 
-- Destination folder, concurrency limit and the exit-IP URL: daemon config.
+- Destination folder, concurrency limit and the exit-IP URL: daemon config,
+  in `/etc/sluiced.toml` (optional; the daemon can't read `/etc/sluice`).

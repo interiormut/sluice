@@ -1,0 +1,159 @@
+# Builds and publishes a release when a tag `v<version>` is pushed.
+#
+# The release layout is what `sluicectl update` and the app's updater expect
+# (see "Distribution and install" and "Updates" in docs/api.md):
+#   sluice-<version>-linux-x86_64.tar.gz   flat: exactly sluiced and sluicectl
+#   Sluice_<version>_amd64.AppImage(.sig)  the app and its updater signature
+#   SHA256SUMS, SHA256SUMS.minisig         minisign signature over SHA256SUMS
+#   latest.json                            the Tauri updater's manifest
+#
+# One minisign key signs everything. Repo secrets: TAURI_SIGNING_PRIVATE_KEY,
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Repo variables: SLUICE_RELEASE_REPO,
+# SLUICE_UPDATE_PUBKEY (bare key line, for sluicectl), SLUICE_UPDATER_PUBKEY
+# (the .pub file base64-encoded, for the app).
+#
+# The release is created as a draft and published only once every file is
+# uploaded, so `releases/latest/download/latest.json` never points at a
+# release with missing files.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # The oldest supported runner, so the binaries and the AppImage run on
+    # distributions with an older glibc.
+    runs-on: ubuntu-22.04
+    env:
+      SLUICE_RELEASE_REPO: ${{ vars.SLUICE_RELEASE_REPO }}
+      SLUICE_UPDATE_PUBKEY: ${{ vars.SLUICE_UPDATE_PUBKEY }}
+      SLUICE_UPDATER_PUBKEY: ${{ vars.SLUICE_UPDATER_PUBKEY }}
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the update configuration
+        run: |
+          for v in SLUICE_RELEASE_REPO SLUICE_UPDATE_PUBKEY SLUICE_UPDATER_PUBKEY; do
+            [ -n "${!v}" ] || { echo "::error::repo variable $v is not set"; exit 1; }
+          done
+          [ "$SLUICE_RELEASE_REPO" = "$GITHUB_REPOSITORY" ] \
+            || { echo "::error::SLUICE_RELEASE_REPO is $SLUICE_RELEASE_REPO, but this is $GITHUB_REPOSITORY"; exit 1; }
+          # The two public keys must be the same key.
+          [ "$(echo "$SLUICE_UPDATER_PUBKEY" | base64 -d | sed -n 2p)" = "$SLUICE_UPDATE_PUBKEY" ] \
+            || { echo "::error::SLUICE_UPDATE_PUBKEY and SLUICE_UPDATER_PUBKEY are different keys"; exit 1; }
+
+      - name: Check the tag matches the version
+        id: version
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          tag=${GITHUB_REF_NAME}
+          [ "$tag" = "v$version" ] \
+            || { echo "::error::tag $tag doesn't match the workspace version $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >> "$GITHUB_OUTPUT"
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config file libfuse2 \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libdbus-1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install JavaScript packages
+        run: bun install --frozen-lockfile
+
+      - name: Test
+        run: |
+          cargo test --workspace --locked
+          bun run lint
+
+      - name: Build the daemon tarball
+        run: |
+          cargo build --release --locked -p sluiced -p sluicectl
+          mkdir -p out stage
+          cp target/release/sluiced target/release/sluicectl stage/
+          strip stage/sluiced stage/sluicectl
+          tar -C stage --owner=0 --group=0 --numeric-owner -czf \
+            "out/sluice-${{ steps.version.outputs.version }}-linux-x86_64.tar.gz" sluiced sluicectl
+
+      - name: Build and sign the AppImage
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          # The CLI checks the new signature against plugins.updater.pubkey,
+          # which is empty in tauri.conf.json (local builds have no key).
+          conf=$(jq -cn --arg k "$SLUICE_UPDATER_PUBKEY" \
+            '{bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $k}}}')
+          bun tauri build --bundles appimage --config "$conf"
+          cp target/release/bundle/appimage/*.AppImage target/release/bundle/appimage/*.AppImage.sig out/
+          ls -l out
+
+      - name: Sign SHA256SUMS
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          (cd out && sha256sum -- *.tar.gz *.AppImage > SHA256SUMS)
+          bun tauri signer sign "$PWD/out/SHA256SUMS"
+          # Tauri writes the minisign signature base64-encoded; sluicectl wants it as is.
+          base64 -d out/SHA256SUMS.sig > out/SHA256SUMS.minisig
+          rm out/SHA256SUMS.sig
+          cat out/SHA256SUMS
+
+      # sluicectl's own checks (signature, hashes, tarball layout), with the
+      # key it's built with. tauri build already checked the AppImage's
+      # signature against the updater key.
+      - name: Check the files as sluicectl update would
+        run: SLUICE_RELEASE_DIR="$PWD/out" cargo test --locked -p sluicectl -- --ignored release_files_pass_the_update_checks
+
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=()
+          [ "${{ steps.version.outputs.prerelease }}" = true ] && pre=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+            --title "Sluice ${{ steps.version.outputs.version }}" "${pre[@]}"
+
+      - name: Write latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          appimage=$(basename out/*.AppImage)
+          jq -n \
+            --arg version "${{ steps.version.outputs.version }}" \
+            --arg notes "$(gh release view "$GITHUB_REF_NAME" --json body -q .body)" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sig "$(cat "out/$appimage.sig")" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$appimage" \
+            '{version: $version, notes: $notes, pub_date: $date,
+              platforms: {"linux-x86_64": {signature: $sig, url: $url},
+                          "linux-x86_64-appimage": {signature: $sig, url: $url}}}' \
+            > out/latest.json
+          cat out/latest.json
+
+      - name: Upload and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" out/*
+          latest=()
+          [ "${{ steps.version.outputs.prerelease }}" = false ] && latest=(--latest)
+          gh release edit "$GITHUB_REF_NAME" --draft=false "${latest[@]}"

@@ -21,7 +21,7 @@ sudo ./sluicectl install
 ```
 
 Then log out and back in once, so your user's new `sluice` group membership
-applies. Install the desktop app (AppImage or `.deb`) from the same release,
+applies. Install the desktop app (the AppImage) from the same release,
 open it, and choose your WireGuard `.conf` under **VPN**.
 
 Running `install` again is safe, and it's also how you upgrade by hand.
