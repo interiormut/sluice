@@ -25,3 +25,6 @@ dist-ssr
 
 # Rust
 /target
+
+# Local planning notes, never published
+/docs/plan.md

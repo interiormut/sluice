@@ -6,8 +6,7 @@ fail-closed. You paste links; the downloads run in a separate daemon,
 `lo` and `wg0`, so if the tunnel drops, the daemon has no route anywhere
 rather than falling back to your real connection.
 
-The design and the API contract are in [`docs/api.md`](docs/api.md). Build
-notes and decisions are in [`docs/plan.md`](docs/plan.md).
+The design and the API contract are in [`docs/api.md`](docs/api.md).
 
 Linux only. WireGuard only: you need a `.conf` file from your VPN provider
 (for Proton, download it from the website).
@@ -125,5 +124,4 @@ bun tauri dev              # the real app
 
 Release builds that can update themselves need `SLUICE_RELEASE_REPO`
 (`owner/name`), `SLUICE_UPDATE_PUBKEY` (minisign key for `sluicectl`) and
-`SLUICE_UPDATER_PUBKEY` (the Tauri updater's key) set at build time. See
-`docs/plan.md`.
+`SLUICE_UPDATER_PUBKEY` (the Tauri updater's key) set at build time.
